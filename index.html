@@ -475,6 +475,12 @@ main {
 </head>
 <body>
 
+<div id="open-tip" style="margin:14px;padding:14px 16px;border-radius:12px;background:rgba(242,166,0,0.14);color:#7a5200;font-size:14px;line-height:1.7;">
+  <b>如果你看到这段提示，说明程序没有运行。</b><br>
+  iPhone 通过微信/文件预览打开 HTML 时会禁用 JavaScript，程序无法启动。<br>
+  解决办法：① 换安卓手机用浏览器打开；② 使用网址版（推荐）；③ 或把此文件放到任意网址上访问。
+</div>
+
 <header class="app-header">
   <div class="app-title"><span class="tile-emoji">🀄</span>麻将记账</div>
   <button class="icon-btn" id="btn-quick-theme" title="切换深浅色" aria-label="切换深浅色">
@@ -2492,6 +2498,8 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => render(), 160);
 });
 
+const openTip = $('#open-tip');
+if (openTip) openTip.remove();   // JS 正常运行，移除"未运行"提示
 load();
 applyTheme();
 syncLoadConfig();
