@@ -12,8 +12,9 @@
 
 - 使用者：**点开网址即用**，不用装飞书、不用登录。
 - 数据：所有人的记录实时共享（约 8 秒内自动同步），你也可直接在飞书里查看/修改这张多维表格。
-- 已建好的数据库：<https://my.feishu.cn/base/KYOAbsbwgaJsjRsN1rPcqyFU6oe>
-  - 场次表 `tblSlZUXy784WMsd`、局表 `tblsjPZkF6wLAZoS`（app_token `KYOAbsbwgaJsjRsN1rPcqyFU6oe`）
+- 已建好的数据库（应用拥有，云端可稳定访问）：<https://pcnwvkeez0hp.feishu.cn/base/C927b8lHZa83Ijs0nJhcQneBnyb>
+  - 场次表 `tbllz9MieTkRhVRe`、局表 `tblGWAsmgXNAWike`（app_token `C927b8lHZa83Ijs0nJhcQneBnyb`）
+- 网页端默认连接**同域** `/api` 接口，朋友打开网址即自动共享，无需任何配置
 
 ---
 
@@ -46,9 +47,9 @@
    |---|---|
    | `FEISHU_APP_ID` | 上一步的 App ID |
    | `FEISHU_APP_SECRET` | 上一步的 App Secret |
-   | `BITABLE_APP_TOKEN` | `KYOAbsbwgaJsjRsN1rPcqyFU6oe` |
-   | `BITABLE_TABLE_SESSIONS` | `tblSlZUXy784WMsd` |
-   | `BITABLE_TABLE_HANDS` | `tblsjPZkF6wLAZoS` |
+   | `BITABLE_APP_TOKEN` | `C927b8lHZa83Ijs0nJhcQneBnyb` |
+   | `BITABLE_TABLE_SESSIONS` | `tbllz9MieTkRhVRe` |
+   | `BITABLE_TABLE_HANDS` | `tblGWAsmgXNAWike` |
    | `ACCESS_CODE` | 自定一个访问口令（建议） |
 4. 完成后得到网址 `https://xxx.vercel.app` —— 分享即用。
 
