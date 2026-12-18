@@ -420,6 +420,34 @@ main {
 .title-tile .t-name { font-size: 18px; font-weight: 700; margin: 1px 0; }
 .title-tile .t-sub { font-size: 11px; color: var(--text-secondary); }
 
+.board-title { font-size: 12px; font-weight: 650; color: var(--text-secondary); margin: 4px 0 8px; }
+.rank-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 8px; border-radius: 10px; text-align: left;
+}
+.rank-row:hover { background: var(--page); }
+.rank-row .rr-name {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px;
+}
+.rank-row .rr-val { font-weight: 700; font-size: 14px; }
+.rank-detail {
+  font-size: 12px; color: var(--text-secondary);
+  padding: 2px 12px 8px 40px; overflow-wrap: anywhere;
+}
+
+.title-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tb-card {
+  background: var(--page); border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+.tb-label { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
+.tb-first { font-size: 22px; font-weight: 800; margin: 6px 0 2px; overflow-wrap: anywhere; }
+.tb-desc { font-size: 12px; color: var(--big-ink); background: var(--big-bg); border-radius: 8px; padding: 3px 8px; overflow-wrap: anywhere; }
+.tb-count { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+.tb-list { width: 100%; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.tb-row { font-size: 12px; color: var(--text-secondary); text-align: left; padding: 2px 0; }
+
 /* ============ modal ============ */
 .modal-root {
   position: fixed; inset: 0; z-index: 100;
@@ -483,9 +511,6 @@ main {
 
 <header class="app-header">
   <div class="app-title"><span class="tile-emoji">🀄</span>麻将记账</div>
-  <button class="icon-btn" id="btn-quick-theme" title="切换深浅色" aria-label="切换深浅色">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-  </button>
 </header>
 
 <main>
@@ -614,6 +639,7 @@ function load() {
 function migrate() {
   for (const s of state.sessions) {
     if (s.type !== 'suji' && s.type !== 'bayao') s.type = 'suji';
+    if (s.mode !== 'bigonly' && s.mode !== 'full') s.mode = 'full';
     for (const h of (s.hands || [])) {
       if (h.big && !h.bigs) {
         const b = h.big;
@@ -646,14 +672,6 @@ function applyTheme() {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
 }
-function cycleTheme() {
-  const order = ['auto', 'light', 'dark'];
-  const cur = localStorage.getItem(THEME_KEY) || 'auto';
-  const next = order[(order.indexOf(cur) + 1) % order.length];
-  localStorage.setItem(THEME_KEY, next);
-  applyTheme();
-  toast('显示模式：' + ({ auto: '跟随系统', light: '浅色', dark: '深色' })[next]);
-}
 
 /* ================================================================
    3. domain
@@ -676,6 +694,10 @@ function colorVar(name) {
 function sessionTotals(s) {
   const t = {};
   (s.players || []).forEach(p => { t[p] = 0; });
+  if (s.mode === 'bigonly' && s.finalScores) {
+    for (const [p, v] of Object.entries(s.finalScores)) t[p] = v;
+    return t;
+  }
   (s.hands || []).forEach(h => {
     for (const [p, v] of Object.entries(h.scores || {})) t[p] = (t[p] || 0) + v;
   });
@@ -800,7 +822,7 @@ function sessionSummary(s) {
   const titles = [];
   if (anyBig && names.length) {
     const best = names.reduce((a, p) => (init(p).bigW > init(a).bigW ? p : a), names[0]);
-    titles.push({ label: '心狠', name: best, sub: '大牌折算 ' + trimNum(init(best).bigW) });
+    titles.push({ label: '心狠的嘞', name: best, sub: '大牌折算 ' + trimNum(init(best).bigW) });
   }
   if (anyXi && names.length) {
     const most = names.reduce((a, p) => (init(p).xiW > init(a).xiW ? p : a), names[0]);
@@ -847,15 +869,16 @@ function playerAgg() {
   const map = {};
   const get = n => map[n] || (map[n] = { name: n, total: 0, sessions: 0, hands: 0, wins: 0, bigs: 0, xis: 0, maxHan: 0 });
   for (const s of state.sessions) {
+    const t = sessionTotals(s);
     for (const p of (s.players || [])) {
-      get(p).sessions++;
+      const a = get(p);
+      a.sessions++;
+      a.total += t[p] || 0;
+      if ((t[p] || 0) > 0) a.wins++;
     }
     for (const h of (s.hands || [])) {
       for (const [p, v] of Object.entries(h.scores || {})) {
-        const a = get(p);
-        a.total += v;
-        if (v !== 0) a.hands++;
-        if (v > 0) a.wins++;
+        if (v !== 0) get(p).hands++;
       }
       (h.bigs || []).forEach(e => {
         if (!e || !e.winner) return;
@@ -870,6 +893,66 @@ function playerAgg() {
 
 function sortedSessions() {
   return state.sessions.slice().sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+/* 按类型（素鸡/八幺）聚合每人的大牌折算分、喜分折算分与分类计数 */
+function typeAgg(type) {
+  const map = {};
+  const get = n => map[n] || (map[n] = { name: n, bigW: 0, xiW: 0, bigCats: {}, xiCats: {} });
+  for (const s of state.sessions) {
+    if ((s.type || 'suji') !== type) continue;
+    for (const h of (s.hands || [])) {
+      for (const e of (h.bigs || [])) {
+        if (!e || !e.winner) continue;
+        const a = get(e.winner);
+        if (e.type === 'xi') {
+          const lvl = e.level || 0;
+          a.xiW += xiWeight(type, lvl);
+          const key = hanCN(lvl) + '鸡';
+          a.xiCats[key] = (a.xiCats[key] || 0) + 1;
+        } else {
+          const cnt = (e.han === 4 || e.han === 8) ? 3 : Math.max(1, e.count || (e.targets || []).length || 1);
+          a.bigW += bigWeight(type, e.han || 0, cnt);
+          const key = hanCN(e.han) + '番' + (COUNT_CN[cnt] || String(cnt)) + '家';
+          a.bigCats[key] = (a.bigCats[key] || 0) + 1;
+        }
+      }
+    }
+  }
+  return Object.values(map);
+}
+
+function catOrderKeys(type, isXi) {
+  const out = [];
+  if (isXi) {
+    xiOpts(type).forEach(l => out.push(hanCN(l) + '鸡'));
+  } else {
+    const top = type === 'bayao' ? 9 : 5, second = type === 'bayao' ? 8 : 4;
+    [top, second].forEach(han => {
+      [3, 2, 1].forEach(cnt => {
+        if (han !== top && cnt !== 3) return;
+        out.push(hanCN(han) + '番' + COUNT_CN[cnt] + '家');
+      });
+    });
+  }
+  return out;
+}
+
+const TITLE_DESC = {
+  '心狠的嘞': '经济不景气，兄弟整兄弟',
+  '狗运': '我不是鸡王！',
+  '逃不脱': '我好想逃~却逃不掉~',
+  '霉鬼': '鸡是什么？打的不是定缺和换三？'
+};
+function titleBoards() {
+  const counts = { '心狠的嘞': {}, '狗运': {}, '逃不脱': {}, '霉鬼': {} };
+  for (const s of state.sessions) {
+    if (!s.endedAt) continue;
+    sessionSummary(s).titles.forEach(t => {
+      if (counts[t.label]) counts[t.label][t.name] = (counts[t.label][t.name] || 0) + 1;
+    });
+  }
+  return counts;
 }
 
 /* ================================================================
@@ -960,7 +1043,6 @@ function switchTab(tab) {
   window.scrollTo(0, 0);
 }
 $$('.nav-item').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-$('#btn-quick-theme').addEventListener('click', cycleTheme);
 
 /* ---------- score page ---------- */
 function activeSession() {
@@ -1031,11 +1113,12 @@ function buildSessionView(s, opts) {
   const grid = el('div', { class: 'score-grid' });
   for (const p of (s.players || [])) {
     const v = totals[p] || 0;
+    const noScore = s.mode === 'bigonly' && !s.finalScores;
     grid.append(el('div', { class: 'score-card' },
       el('div', { class: 'pname' },
         el('span', { class: 'player-dot', style: `background:${colorVar(p)}` }),
         el('span', {}, p)),
-      el('div', { class: 'pval num ' + signedClass(v) }, fmtSigned(v))
+      el('div', { class: 'pval num ' + (noScore ? 'muted' : signedClass(v)) }, noScore ? '—' : fmtSigned(v))
     ));
   }
   wrap.append(grid);
@@ -1082,6 +1165,10 @@ function buildSessionView(s, opts) {
         ));
       });
       sumCard.append(grid);
+    }
+    if (s.mode === 'bigonly') {
+      sumCard.append(el('div', { class: 'divider' }),
+        el('button', { class: 'btn subtle block', onclick: () => openFinalScores(s) }, '修改最终分数'));
     }
     wrap.append(sumCard);
   }
@@ -1132,7 +1219,7 @@ function buildSessionView(s, opts) {
           el('span', { class: 'num ' + signedClass(v) }, fmtSigned(v))
         ));
       }
-      row.append(sc);
+      if (sc.childNodes.length) row.append(sc);
       if (h.note) row.append(el('div', { class: 'hand-note' }, h.note));
       list.append(row);
     });
@@ -1144,6 +1231,10 @@ function buildSessionView(s, opts) {
       el('button', {
         class: 'btn ghost block',
         onclick: async () => {
+          if (s.mode === 'bigonly') {
+            openFinalScores(s);
+            return;
+          }
           if (await confirmDialog('结束本场麻将？之后仍可补记和修改。', '结束本场')) {
             s.endedAt = Date.now();
             save(); render(); toast('本场已结束');
@@ -1222,16 +1313,16 @@ function renderHistoryPage() {
    ================================================================ */
 const LAST_TYPE_KEY = 'mahjong_ledger_last_type';
 function openNewSession() {
-  const last = sortedSessions().slice(-1)[0];
   openSessionForm(null, {
     date: todayStr(),
-    players: last ? last.players.slice() : ['', '', '', ''],
+    players: ['赵', '举', '韩', '昊'],
     note: '',
-    type: localStorage.getItem(LAST_TYPE_KEY) || 'suji'
+    type: localStorage.getItem(LAST_TYPE_KEY) || 'suji',
+    mode: 'full'
   });
 }
 function openEditSession(s) {
-  openSessionForm(s, { date: s.date, players: s.players.slice(), note: s.note || '', type: s.type || 'suji' });
+  openSessionForm(s, { date: s.date, players: s.players.slice(), note: s.note || '', type: s.type || 'suji', mode: s.mode || 'full' });
 }
 function openSessionForm(existing, init) {
   openModal(sheet => {
@@ -1262,6 +1353,26 @@ function openSessionForm(existing, init) {
     body.append(el('div', { class: 'field' },
       el('div', { class: 'field-label' }, '类型'),
       typeRow
+    ));
+
+    let selMode = init.mode === 'bigonly' ? 'bigonly' : 'full';
+    const modeRow = el('div', { class: 'chip-row' });
+    const modeBtns = {};
+    [['full', '完整记录'], ['bigonly', '只记大牌']].forEach(([k, label]) => {
+      const b = el('button', {
+        class: 'chip' + (selMode === k ? ' on' : ''),
+        style: 'flex:1;justify-content:center;min-height:44px;',
+        onclick: () => {
+          selMode = k;
+          Object.entries(modeBtns).forEach(([kk, bb]) => { bb.className = 'chip' + (kk === k ? ' on' : ''); bb.style.flex = '1'; bb.style.justifyContent = 'center'; bb.style.minHeight = '44px'; });
+        }
+      }, label);
+      modeBtns[k] = b;
+      modeRow.append(b);
+    });
+    body.append(el('div', { class: 'field' },
+      el('div', { class: 'field-label' }, '模式'),
+      modeRow
     ));
 
     const nameInputs = init.players.map((v, i) => el('input', {
@@ -1297,6 +1408,7 @@ function openSessionForm(existing, init) {
             existing.date = dateInput.value;
             existing.note = noteInput.value.trim();
             existing.type = selType;
+            existing.mode = selMode;
             existing.updatedAt = Date.now();
             if (oldPlayers.join('\n') !== names.join('\n')) {
               // renamed: remap hand score keys & big-hand names by seat position
@@ -1320,6 +1432,7 @@ function openSessionForm(existing, init) {
               date: dateInput.value,
               note: noteInput.value.trim(),
               type: selType,
+              mode: selMode,
               players: names,
               hands: [],
               createdAt: Date.now(),
@@ -1338,6 +1451,82 @@ function openSessionForm(existing, init) {
 /* ================================================================
    7. hand form modal
    ================================================================ */
+function openFinalScores(s) {
+  const draft = { sign: {}, amt: {} };
+  const cur = sessionTotals(s);
+  s.players.forEach(p => {
+    const v = (s.finalScores && p in s.finalScores) ? s.finalScores[p] : (cur[p] || 0);
+    draft.sign[p] = v > 0 ? 'win' : v < 0 ? 'lose' : 'flat';
+    draft.amt[p] = v ? String(Math.abs(v)) : '';
+  });
+
+  openModal(sheet => {
+    sheet.append(modalHeader('输入最终分数'));
+    const body = el('div', { class: 'modal-body' });
+    body.append(el('div', { class: 'field-label' }, '四名玩家的最终分数（赢为正、输为负）'));
+    const balance = el('div', { class: 'balance-hint' });
+    const rowsWrap = el('div', {});
+    body.append(rowsWrap, balance);
+
+    function calc() {
+      let sum = 0;
+      s.players.forEach(p => {
+        const amt = parseInt(draft.amt[p], 10) || 0;
+        sum += draft.sign[p] === 'win' ? amt : draft.sign[p] === 'lose' ? -amt : 0;
+      });
+      return sum;
+    }
+    function refresh() {
+      const sum = calc();
+      balance.className = 'balance-hint ' + (sum === 0 ? 'ok' : 'bad');
+      balance.textContent = sum === 0 ? '✓ 合计为 0' : '当前合计 ' + fmtSigned(sum) + '（建议为 0）';
+    }
+
+    s.players.forEach(p => {
+      const seg = el('div', { class: 'seg' });
+      const segBtns = {};
+      [['lose', '输'], ['flat', '平'], ['win', '赢']].forEach(([k, label]) => {
+        const b = el('button', {
+          onclick: () => {
+            draft.sign[p] = k;
+            Object.entries(segBtns).forEach(([kk, bb]) => {
+              bb.className = kk === k ? ('on' + (kk === 'win' ? ' pos-seg' : kk === 'lose' ? ' neg-seg' : '')) : '';
+            });
+            refresh();
+          }
+        }, label);
+        segBtns[k] = b;
+        if (draft.sign[p] === k) b.className = 'on' + (k === 'win' ? ' pos-seg' : k === 'lose' ? ' neg-seg' : '');
+        seg.append(b);
+      });
+      const amtInput = el('input', {
+        class: 'amt-input', type: 'text', inputmode: 'numeric', placeholder: '0', value: draft.amt[p],
+        oninput: () => { draft.amt[p] = amtInput.value.replace(/[^\d]/g, ''); amtInput.value = draft.amt[p]; refresh(); }
+      });
+      rowsWrap.append(el('div', { class: 'score-form-row' },
+        el('div', { class: 'sf-name' }, p), seg, amtInput));
+    });
+    refresh();
+
+    sheet.append(body, el('div', { class: 'modal-foot' },
+      el('button', { class: 'btn ghost', onclick: closeModal }, '取消'),
+      el('button', {
+        class: 'btn', onclick: () => {
+          const rec = {};
+          s.players.forEach(p => {
+            const amt = parseInt(draft.amt[p], 10) || 0;
+            rec[p] = draft.sign[p] === 'win' ? amt : draft.sign[p] === 'lose' ? -amt : 0;
+          });
+          s.finalScores = rec;
+          s.endedAt = s.endedAt || Date.now();
+          s.updatedAt = Date.now();
+          save(); closeModal(); render();
+          toast('最终分数已保存');
+        }
+      }, '完成')
+    ));
+  });
+}
 function openHandForm(session, editing) {
   const players = session.players;
   const sType = session.type === 'bayao' ? 'bayao' : 'suji';
@@ -1379,11 +1568,13 @@ function openHandForm(session, editing) {
     sheet.append(modalHeader(editing ? '编辑第' + (session.hands.indexOf(editing) + 1) + '局' : '记一局'));
     const body = el('div', { class: 'modal-body' });
 
-    /* -- scores -- */
-    body.append(el('div', { class: 'field-label' }, '本局输赢（赢为正、输为负，合计需为 0）'));
+    /* -- scores --（「只记大牌」模式隐藏） */
     const balance = el('div', { class: 'balance-hint' });
     const rowsWrap = el('div', {});
-    body.append(rowsWrap, balance);
+    if (session.mode !== 'bigonly') {
+      body.append(el('div', { class: 'field-label' }, '本局输赢（赢为正、输为负，合计需为 0）'));
+      body.append(rowsWrap, balance);
+    }
 
     function refreshBalance() {
       const sum = compute();
@@ -1603,8 +1794,12 @@ function openHandForm(session, editing) {
       el('button', {
         class: 'btn', onclick: () => {
           const sum = compute();
-          if (players.every(p => draft.scores[p] === 0)) { toast('请填写本局分数'); return; }
-          if (sum !== 0) { toast('输赢不平衡，合计需为 0'); return; }
+          if (session.mode === 'bigonly') {
+            if (!draft.entries.length) { toast('请至少添加一条大牌/喜分标注'); return; }
+          } else {
+            if (players.every(p => draft.scores[p] === 0)) { toast('请填写本局分数'); return; }
+            if (sum !== 0) { toast('输赢不平衡，合计需为 0'); return; }
+          }
           const rec = {
             id: editing ? editing.id : 'h_' + uid(),
             scores: {},
@@ -1629,6 +1824,7 @@ function openHandForm(session, editing) {
       }, '保存')
     );
     sheet.append(foot);
+    if (session.mode === 'bigonly') openComposer('big');
   });
 }
 
@@ -1956,14 +2152,7 @@ function renderStatsPage() {
   /* KPI */
   root.append(el('div', { class: 'kpi-grid' },
     el('div', { class: 'tile' }, el('div', { class: 'tile-label' }, '总场次'), el('div', { class: 'tile-value' }, String(state.sessions.length))),
-    el('div', { class: 'tile' }, el('div', { class: 'tile-label' }, '总局数'), el('div', { class: 'tile-value' }, String(totalHands))),
-    el('div', { class: 'tile' }, el('div', { class: 'tile-label' }, '大牌总数'), el('div', { class: 'tile-value' }, String(bigs.length))),
-    el('div', { class: 'tile' },
-      el('div', { class: 'tile-label' }, '最高番'),
-      bigs.length
-        ? el('div', { class: 'tile-value small-val' }, bigs[0].text)
-        : el('div', { class: 'tile-value' }, '—')
-    )
+    el('div', { class: 'tile' }, el('div', { class: 'tile-label' }, '总局数'), el('div', { class: 'tile-value' }, String(totalHands)))
   ));
 
   /* 各玩家总盈亏 */
@@ -2042,30 +2231,77 @@ function renderStatsPage() {
   }
   root.append(trendCard);
 
-  /* 大牌榜 + 喜分 */
-  const bigCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '大牌榜'));
-  function appendRankList(card, items, emptyMsg, note) {
-    if (!items.length) {
-      card.append(el('div', { class: 'empty-hint' }, emptyMsg));
+  /* 大牌榜 / 喜分榜（素鸡·八幺分榜，按折算分排名，点击看明细） */
+  function detailLine(cats, type, isXi) {
+    const order = catOrderKeys(type, isXi);
+    const keys = order.filter(k => cats[k]).concat(Object.keys(cats).filter(k => !order.includes(k)));
+    return keys.map(k => k + cats[k] + '次').join(' | ') || '无';
+  }
+  function buildRankBoard(card, type, kind) {
+    card.append(el('div', { class: 'board-title' }, (type === 'bayao' ? '八幺' : '素鸡') + '榜'));
+    const rows = typeAgg(type)
+      .filter(a => (kind === 'big' ? a.bigW > 0 : a.xiW > 0))
+      .sort((a, b) => (kind === 'big' ? b.bigW - a.bigW : b.xiW - a.xiW) || (a.name > b.name ? 1 : -1));
+    if (!rows.length) {
+      card.append(el('div', { class: 'empty-hint' }, '暂无数据'));
       return;
     }
-    const list = el('div', { class: 'big-list' });
-    items.slice(0, 50).forEach((b, i) => {
-      list.append(el('div', { class: 'big-item' },
-        el('div', { class: 'rank' }, String(i + 1)),
-        el('div', { class: 'bi-text' }, b.type === 'xi' ? birdIcon() : '★ ', b.text),
-        el('div', { class: 'bi-meta' }, fmtDateShort(b.date) + ' · 第' + b.handNo + '局')
-      ));
+    rows.forEach((a, i) => {
+      const val = kind === 'big' ? a.bigW : a.xiW;
+      const detail = el('div', { class: 'rank-detail hidden' },
+        detailLine(kind === 'big' ? a.bigCats : a.xiCats, type, kind === 'xi'));
+      card.append(
+        el('button', {
+          class: 'rank-row',
+          onclick: () => detail.classList.toggle('hidden')
+        },
+          el('span', { class: 'rank' }, String(i + 1)),
+          el('span', { class: 'rr-name' },
+            el('span', { class: 'player-dot', style: `background:${colorVar(a.name)}` }),
+            el('span', {}, a.name)),
+          el('span', { class: 'rr-val num' }, trimNum(val))
+        ),
+        detail
+      );
     });
-    card.append(list);
-    if (note) card.append(el('div', { class: 'small muted', style: 'text-align:right;margin-top:6px;' }, note));
   }
-  appendRankList(bigCard, bigs, '还没有大牌记录', bigs.length ? '按番数从高到低' : '');
-  if (xis.length || bigs.length) {
-    bigCard.append(el('div', { class: 'divider' }), el('div', { class: 'field-label' }, '喜分'));
-    appendRankList(bigCard, xis, '还没有喜分记录', '按鸡数从高到低');
-  }
+  const bigCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '大牌榜'));
+  buildRankBoard(bigCard, 'suji', 'big');
+  bigCard.append(el('div', { class: 'divider' }));
+  buildRankBoard(bigCard, 'bayao', 'big');
   root.append(bigCard);
+
+  const xiCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '喜分榜'));
+  buildRankBoard(xiCard, 'suji', 'xi');
+  xiCard.append(el('div', { class: 'divider' }));
+  buildRankBoard(xiCard, 'bayao', 'xi');
+  root.append(xiCard);
+
+  /* 称号统计（2×2 榜单，榜一放大展示专属描述） */
+  const tb = titleBoards();
+  const titleCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '称号统计'));
+  const tg = el('div', { class: 'title-boards' });
+  ['心狠的嘞', '狗运', '逃不脱', '霉鬼'].forEach(label => {
+    const list = Object.entries(tb[label] || {}).sort((a, b) => b[1] - a[1] || (a[0] > b[0] ? 1 : -1));
+    const b = el('div', { class: 'tb-card' }, el('div', { class: 'tb-label' }, label));
+    if (!list.length) {
+      b.append(el('div', { class: 'empty-hint' }, '暂无'));
+    } else {
+      b.append(
+        el('div', { class: 'tb-first' }, list[0][0]),
+        el('div', { class: 'tb-desc' }, TITLE_DESC[label] || ''),
+        el('div', { class: 'tb-count' }, '获得 ' + list[0][1] + ' 次')
+      );
+      if (list.length > 1) {
+        const rest = el('div', { class: 'tb-list' });
+        list.slice(1, 8).forEach(([n, c]) => rest.append(el('div', { class: 'tb-row' }, n + ' ×' + c)));
+        b.append(rest);
+      }
+    }
+    tg.append(b);
+  });
+  titleCard.append(tg);
+  root.append(titleCard);
 
   /* 共享同步 */
   const baseInput = el('input', {
@@ -2112,19 +2348,6 @@ function renderStatsPage() {
       el('button', { class: 'btn', onclick: exportJSON }, '导出备份'),
       el('button', { class: 'btn ghost', onclick: () => $('#import-file').click() }, '导入备份')
     ),
-    el('div', { class: 'divider' }),
-    el('div', { class: 'field-label' }, '显示模式'),
-    (() => {
-      const row = el('div', { class: 'theme-row' });
-      const cur = localStorage.getItem(THEME_KEY) || 'auto';
-      [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']].forEach(([k, label]) => {
-        row.append(el('button', {
-          class: 'chip' + (cur === k ? ' on' : ''),
-          onclick: () => { localStorage.setItem(THEME_KEY, k); applyTheme(); render(); }
-        }, label));
-      });
-      return row;
-    })(),
     el('div', { class: 'divider' }),
     el('div', { class: 'danger-zone' },
       el('button', {
