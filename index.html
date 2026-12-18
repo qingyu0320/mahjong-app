@@ -479,6 +479,9 @@ main {
   align-self: center; margin: 0 22px; border-radius: 16px;
   width: 100%; max-width: 420px; padding-bottom: 0;
 }
+.modal-sheet.centered {
+  align-self: center; margin: 0 16px; border-radius: 16px; max-width: 420px;
+}
 .confirm-body { padding: 8px 20px 4px; }
 .confirm-msg { font-size: 15px; }
 .confirm-foot { display: flex; gap: 10px; padding: 16px 20px 20px; }
@@ -1123,8 +1126,8 @@ function buildSessionView(s, opts) {
   }
   wrap.append(grid);
 
-  // per-session trend chart
-  if ((s.hands || []).length >= 2) {
+  // per-session trend chart（「只记大牌」模式不展示）
+  if ((s.hands || []).length >= 2 && s.mode !== 'bigonly') {
     const chartCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '本场分数走势'));
     const chartBox = el('div', {});
     chartCard.append(chartBox);
@@ -1456,14 +1459,31 @@ function openFinalScores(s) {
   const cur = sessionTotals(s);
   s.players.forEach(p => {
     const v = (s.finalScores && p in s.finalScores) ? s.finalScores[p] : (cur[p] || 0);
-    draft.sign[p] = v > 0 ? 'win' : v < 0 ? 'lose' : 'flat';
+    draft.sign[p] = v > 0 ? 'win' : v < 0 ? 'lose' : null;
     draft.amt[p] = v ? String(Math.abs(v)) : '';
   });
 
   openModal(sheet => {
-    sheet.append(modalHeader('输入最终分数'));
+    sheet.classList.add('centered');
+    sheet.append(modalHeader('结束本场'));
     const body = el('div', { class: 'modal-body' });
-    body.append(el('div', { class: 'field-label' }, '四名玩家的最终分数（赢为正、输为负）'));
+    // 本场称号（先展示）
+    body.append(el('div', { class: 'field-label' }, '本场称号'));
+    const sumNow = sessionSummary(s);
+    if (sumNow.titles.length) {
+      const tg = el('div', { class: 'title-grid' });
+      sumNow.titles.forEach(t => {
+        tg.append(el('div', { class: 'title-tile' },
+          el('div', { class: 't-label' }, t.label),
+          el('div', { class: 't-name' }, t.name),
+          el('div', { class: 't-sub' }, t.sub)
+        ));
+      });
+      body.append(tg);
+    } else {
+      body.append(el('div', { class: 'small muted', style: 'margin-bottom:4px;' }, '本场暂无称号'));
+    }
+    body.append(el('div', { class: 'divider' }), el('div', { class: 'field-label' }, '最终分数（不填为 0，即不输不赢）'));
     const balance = el('div', { class: 'balance-hint' });
     const rowsWrap = el('div', {});
     body.append(rowsWrap, balance);
@@ -1485,18 +1505,18 @@ function openFinalScores(s) {
     s.players.forEach(p => {
       const seg = el('div', { class: 'seg' });
       const segBtns = {};
-      [['lose', '输'], ['flat', '平'], ['win', '赢']].forEach(([k, label]) => {
+      [['lose', '输'], ['win', '赢']].forEach(([k, label]) => {
         const b = el('button', {
           onclick: () => {
-            draft.sign[p] = k;
+            draft.sign[p] = draft.sign[p] === k ? null : k;
             Object.entries(segBtns).forEach(([kk, bb]) => {
-              bb.className = kk === k ? ('on' + (kk === 'win' ? ' pos-seg' : kk === 'lose' ? ' neg-seg' : '')) : '';
+              bb.className = kk === draft.sign[p] ? ('on' + (kk === 'win' ? ' pos-seg' : ' neg-seg')) : '';
             });
             refresh();
           }
         }, label);
         segBtns[k] = b;
-        if (draft.sign[p] === k) b.className = 'on' + (k === 'win' ? ' pos-seg' : k === 'lose' ? ' neg-seg' : '');
+        if (draft.sign[p] === k) b.className = 'on' + (k === 'win' ? ' pos-seg' : ' neg-seg');
         seg.append(b);
       });
       const amtInput = el('input', {
@@ -1542,7 +1562,7 @@ function openHandForm(session, editing) {
   players.forEach(p => {
     const v = editing ? ((editing.scores || {})[p] || 0) : 0;
     draft.scores[p] = v;
-    draft.sign[p] = v > 0 ? 'win' : v < 0 ? 'lose' : 'flat';
+    draft.sign[p] = v > 0 ? 'win' : v < 0 ? 'lose' : null;
     draft.amt[p] = v ? String(Math.abs(v)) : '';
   });
   if (editing) {
@@ -1587,20 +1607,19 @@ function openHandForm(session, editing) {
     players.forEach(p => {
       const seg = el('div', { class: 'seg' });
       const segBtns = {};
-      [['lose', '输'], ['flat', '平'], ['win', '赢']].forEach(([k, label]) => {
+      [['lose', '输'], ['win', '赢']].forEach(([k, label]) => {
         const b = el('button', {
           onclick: () => {
-            draft.sign[p] = k;
-            if (k !== 'flat' && !draft.amt[p]) draft.amt[p] = draft.amt[p] || '';
+            draft.sign[p] = draft.sign[p] === k ? null : k;
             Object.entries(segBtns).forEach(([kk, bb]) => {
-              bb.className = kk === k ? ('on' + (kk === 'win' ? ' pos-seg' : kk === 'lose' ? ' neg-seg' : '')) : '';
+              bb.className = kk === draft.sign[p] ? ('on' + (kk === 'win' ? ' pos-seg' : ' neg-seg')) : '';
             });
-            if (k !== 'flat' && !draft.amt[p]) amtInput.focus();
+            if (draft.sign[p] && !draft.amt[p]) amtInput.focus();
             refreshBalance();
           }
         }, label);
         segBtns[k] = b;
-        if (draft.sign[p] === k) b.className = 'on' + (k === 'win' ? ' pos-seg' : k === 'lose' ? ' neg-seg' : '');
+        if (draft.sign[p] === k) b.className = 'on' + (k === 'win' ? ' pos-seg' : ' neg-seg');
         seg.append(b);
       });
       const amtInput = el('input', {
@@ -1616,7 +1635,7 @@ function openHandForm(session, editing) {
             const cur = parseInt(draft.amt[p], 10) || 0;
             draft.amt[p] = String(cur + n);
             amtInput.value = draft.amt[p];
-            if (draft.sign[p] === 'flat') {
+            if (!draft.sign[p]) {
               draft.sign[p] = 'lose';
               Object.entries(segBtns).forEach(([kk, bb]) => {
                 bb.className = kk === 'lose' ? 'on neg-seg' : '';
@@ -2354,13 +2373,7 @@ function renderStatsPage() {
         class: 'btn ghost', onclick: loadDemo
       }, '载入示例数据'),
       el('button', {
-        class: 'btn danger-ghost', onclick: async () => {
-          if (await confirmDialog('清空全部数据？此操作不可恢复，建议先导出备份。', '清空', true)) {
-            state.sessions = [];
-            state.colorMap = {};
-            save(); render(); toast('已清空');
-          }
-        }
+        class: 'btn danger-ghost', onclick: clearAllData
       }, '清空全部数据')
     )
   );
@@ -2503,7 +2516,7 @@ const sync = {
   base: '', code: '', on: false, busy: false,
   timer: null, flushTimer: null,
   snapS: new Map(), snapH: new Map(),   // id -> 上次与服务器一致的 updatedAt
-  lastSyncAt: 0, error: ''
+  lastSyncAt: 0, error: '', suppressPullUntil: 0
 };
 
 function syncLoadConfig() {
@@ -2555,6 +2568,7 @@ async function syncFetchData() {
 }
 
 function syncPull() {
+  if (sync.suppressPullUntil && Date.now() < sync.suppressPullUntil) return Promise.resolve();
   return syncFetchData().then(j => {
     const serverS = new Map((j.sessions || []).map(s => [s.id, s]));
     const serverH = new Map((j.hands || []).map(h => [h.id, h]));
@@ -2630,7 +2644,8 @@ function scheduleFlush() {
 }
 
 async function syncFlush() {
-  if (!sync.on || sync.busy) return;
+  if (!sync.on) return;
+  if (sync.busy) { scheduleFlush(); return; }   // 不丢弃，稍后重试
   const cur = collectRecords();
   const upS = [], upH = [], delS = [], delH = [];
   cur.S.forEach(r => { if (sync.snapS.get(r.id) !== r.updatedAt) upS.push(r); });
@@ -2699,6 +2714,40 @@ function syncDisconnect() {
   syncSaveConfig();
   render();
   toast('已断开共享（本地记录保留）');
+}
+
+/* 彻底清空：先删云端全部记录，再清本地，避免拉取把"空壳"带回来 */
+async function clearAllData() {
+  if (!(await confirmDialog('清空全部数据？所有场次记录将被删除，此操作不可恢复，建议先导出备份。', '清空', true))) return;
+  if (sync.on) {
+    try {
+      const j = await syncFetchData();
+      const res = await fetch(sync.base + '/api/save', {
+        method: 'POST',
+        headers: syncHeaders(),
+        body: JSON.stringify({
+          upserts: {},
+          deletes: {
+            sessions: (j.sessions || []).map(s => s.id),
+            hands: (j.hands || []).map(h => h.id)
+          }
+        })
+      });
+      const r = await res.json();
+      if (!r.ok) throw new Error(r.error || ('HTTP ' + res.status));
+      sync.snapS = new Map();
+      sync.snapH = new Map();
+    } catch (e) {
+      toast('云端清理失败，已中止（请检查网络后重试）：' + String((e && e.message) || e));
+      return;
+    }
+    sync.suppressPullUntil = Date.now() + 5000;
+  }
+  state.sessions = [];
+  state.colorMap = {};
+  save();
+  render();
+  toast('已清空全部数据');
 }
 
 function updateSyncStatus() {
