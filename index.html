@@ -420,22 +420,6 @@ main {
 .title-tile .t-name { font-size: 18px; font-weight: 700; margin: 1px 0; }
 .title-tile .t-sub { font-size: 11px; color: var(--text-secondary); }
 
-.board-title { font-size: 12px; font-weight: 650; color: var(--text-secondary); margin: 4px 0 8px; }
-.rank-row {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 9px 8px; border-radius: 10px; text-align: left;
-}
-.rank-row:hover { background: var(--page); }
-.rank-row .rr-name {
-  flex: 1; display: flex; align-items: center; gap: 6px;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px;
-}
-.rank-row .rr-val { font-weight: 700; font-size: 14px; }
-.rank-detail {
-  font-size: 12px; color: var(--text-secondary);
-  padding: 2px 12px 8px 40px; overflow-wrap: anywhere;
-}
-
 .title-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tb-card {
   background: var(--page); border-radius: 10px; padding: 10px 12px;
@@ -844,29 +828,6 @@ function sessionSummary(s) {
   return { players, titles };
 }
 
-function allBigs() {
-  const out = [];
-  for (const s of state.sessions) {
-    (s.hands || []).forEach((h, i) => {
-      (h.bigs || []).forEach(e => {
-        if (!e || !e.winner) return;
-        out.push({
-          type: e.type === 'xi' ? 'xi' : 'big',
-          text: entryText(e),
-          level: e.type === 'xi' ? (e.level || 0) : (e.han || 0),
-          date: s.date, sessionId: s.id, handNo: i + 1, winner: e.winner
-        });
-      });
-    });
-  }
-  out.sort((a, b) =>
-    (a.type === b.type ? 0 : a.type === 'big' ? -1 : 1) ||
-    b.level - a.level ||
-    (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) ||
-    b.handNo - a.handNo
-  );
-  return out;
-}
 
 function playerAgg() {
   const map = {};
@@ -896,49 +857,6 @@ function playerAgg() {
 
 function sortedSessions() {
   return state.sessions.slice().sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
-}
-
-/* 按类型（素鸡/八幺）聚合每人的大牌折算分、喜分折算分与分类计数 */
-function typeAgg(type) {
-  const map = {};
-  const get = n => map[n] || (map[n] = { name: n, bigW: 0, xiW: 0, bigCats: {}, xiCats: {} });
-  for (const s of state.sessions) {
-    if ((s.type || 'suji') !== type) continue;
-    for (const h of (s.hands || [])) {
-      for (const e of (h.bigs || [])) {
-        if (!e || !e.winner) continue;
-        const a = get(e.winner);
-        if (e.type === 'xi') {
-          const lvl = e.level || 0;
-          a.xiW += xiWeight(type, lvl);
-          const key = hanCN(lvl) + '鸡';
-          a.xiCats[key] = (a.xiCats[key] || 0) + 1;
-        } else {
-          const cnt = (e.han === 4 || e.han === 8) ? 3 : Math.max(1, e.count || (e.targets || []).length || 1);
-          a.bigW += bigWeight(type, e.han || 0, cnt);
-          const key = hanCN(e.han) + '番' + (COUNT_CN[cnt] || String(cnt)) + '家';
-          a.bigCats[key] = (a.bigCats[key] || 0) + 1;
-        }
-      }
-    }
-  }
-  return Object.values(map);
-}
-
-function catOrderKeys(type, isXi) {
-  const out = [];
-  if (isXi) {
-    xiOpts(type).forEach(l => out.push(hanCN(l) + '鸡'));
-  } else {
-    const top = type === 'bayao' ? 9 : 5, second = type === 'bayao' ? 8 : 4;
-    [top, second].forEach(han => {
-      [3, 2, 1].forEach(cnt => {
-        if (han !== top && cnt !== 3) return;
-        out.push(hanCN(han) + '番' + COUNT_CN[cnt] + '家');
-      });
-    });
-  }
-  return out;
 }
 
 const TITLE_DESC = {
@@ -2164,9 +2082,6 @@ function renderStatsPage() {
   root.textContent = '';
 
   const totalHands = state.sessions.reduce((a, s) => a + (s.hands ? s.hands.length : 0), 0);
-  const entries = allBigs();
-  const bigs = entries.filter(b => b.type !== 'xi');
-  const xis = entries.filter(b => b.type === 'xi');
 
   /* KPI */
   root.append(el('div', { class: 'kpi-grid' },
@@ -2250,51 +2165,7 @@ function renderStatsPage() {
   }
   root.append(trendCard);
 
-  /* 大牌榜 / 喜分榜（素鸡·八幺分榜，按折算分排名，点击看明细） */
-  function detailLine(cats, type, isXi) {
-    const order = catOrderKeys(type, isXi);
-    const keys = order.filter(k => cats[k]).concat(Object.keys(cats).filter(k => !order.includes(k)));
-    return keys.map(k => k + cats[k] + '次').join(' | ') || '无';
-  }
-  function buildRankBoard(card, type, kind) {
-    card.append(el('div', { class: 'board-title' }, (type === 'bayao' ? '八幺' : '素鸡') + '榜'));
-    const rows = typeAgg(type)
-      .filter(a => (kind === 'big' ? a.bigW > 0 : a.xiW > 0))
-      .sort((a, b) => (kind === 'big' ? b.bigW - a.bigW : b.xiW - a.xiW) || (a.name > b.name ? 1 : -1));
-    if (!rows.length) {
-      card.append(el('div', { class: 'empty-hint' }, '暂无数据'));
-      return;
-    }
-    rows.forEach((a, i) => {
-      const val = kind === 'big' ? a.bigW : a.xiW;
-      const detail = el('div', { class: 'rank-detail hidden' },
-        detailLine(kind === 'big' ? a.bigCats : a.xiCats, type, kind === 'xi'));
-      card.append(
-        el('button', {
-          class: 'rank-row',
-          onclick: () => detail.classList.toggle('hidden')
-        },
-          el('span', { class: 'rank' }, String(i + 1)),
-          el('span', { class: 'rr-name' },
-            el('span', { class: 'player-dot', style: `background:${colorVar(a.name)}` }),
-            el('span', {}, a.name)),
-          el('span', { class: 'rr-val num' }, trimNum(val))
-        ),
-        detail
-      );
-    });
-  }
-  const bigCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '大牌榜'));
-  buildRankBoard(bigCard, 'suji', 'big');
-  bigCard.append(el('div', { class: 'divider' }));
-  buildRankBoard(bigCard, 'bayao', 'big');
-  root.append(bigCard);
-
-  const xiCard = el('div', { class: 'card' }, el('div', { class: 'card-title' }, '喜分榜'));
-  buildRankBoard(xiCard, 'suji', 'xi');
-  xiCard.append(el('div', { class: 'divider' }));
-  buildRankBoard(xiCard, 'bayao', 'xi');
-  root.append(xiCard);
+  /* 大牌榜 / 喜分榜已按需求移除 */
 
   /* 称号统计（2×2 榜单，榜一放大展示专属描述） */
   const tb = titleBoards();
