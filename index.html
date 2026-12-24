@@ -2366,8 +2366,7 @@ function syncLoadConfig() {
     const d = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
     sync.base = (d.base || '').replace(/\/+$/, '');
     sync.code = d.code || '';
-    // 未配置过且由网站托管（http/https）时，默认使用同域接口，免配置
-    if (!d.base && /^https?:$/.test(location.protocol)) sync.base = location.origin;
+    // 自用纯本地版：不再默认连接同域接口（旧版云端共享的免配置行为已移除）
   } catch (e) { /* ignore */ }
 }
 function syncSaveConfig() {
@@ -2620,7 +2619,6 @@ load();
 applyTheme();
 syncLoadConfig();
 render();
-if (sync.base) syncConnect(true);
 </script>
 <script>
 if ('serviceWorker' in navigator) {
