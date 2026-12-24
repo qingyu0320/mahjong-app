@@ -6,6 +6,12 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="麻将记账">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="pwa-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>麻将记账</title>
 <style>
 /* ============ tokens (reference palette) ============ */
@@ -2193,42 +2199,7 @@ function renderStatsPage() {
   titleCard.append(tg);
   root.append(titleCard);
 
-  /* 共享同步 */
-  const baseInput = el('input', {
-    class: 'text-input', type: 'url', inputmode: 'url',
-    placeholder: 'https://xxx.vercel.app', value: sync.base
-  });
-  const codeInput = el('input', {
-    class: 'text-input', type: 'text', placeholder: '访问口令（无则留空）', value: sync.code
-  });
-  const syncCard = el('div', { class: 'card' },
-    el('div', { class: 'card-title' }, '共享同步'),
-    el('div', { class: 'small muted', style: 'margin-bottom:10px;' },
-      '连接中转服务后，所有人打开网址即共享同一份记录（一人记录，其他人几秒内可见）。需要先部署服务，见 README。'),
-    el('div', { class: 'field' }, el('div', { class: 'field-label' }, '服务器地址'), baseInput),
-    el('div', { class: 'field' }, el('div', { class: 'field-label' }, '访问口令'), codeInput),
-    el('div', { class: 'btn-row', style: 'margin-bottom:8px;' },
-      el('button', {
-        class: 'btn', onclick: () => {
-          sync.base = baseInput.value.trim().replace(/\/+$/, '');
-          sync.code = codeInput.value.trim();
-          syncSaveConfig();
-          syncConnect(false);
-        }
-      }, '连接并同步'),
-      el('button', {
-        class: 'btn ghost', onclick: async () => {
-          try { await syncPull(); await syncFlush(); save(); render(); toast('已同步'); }
-          catch (e) { toast('同步失败：' + String((e && e.message) || e)); }
-        }
-      }, '立即同步')
-    ),
-    el('div', { class: 'small muted', id: 'sync-status', style: 'margin-bottom:8px;' }, ''),
-    el('button', {
-      class: 'btn danger-ghost', onclick: syncDisconnect
-    }, '断开共享')
-  );
-  root.append(syncCard);
+  /* 共享同步界面已按需求移除（自用纯本地版，云端同步代码保留未启用） */
 
   /* data management */
   const dataCard = el('div', { class: 'card' },
@@ -2650,6 +2621,11 @@ applyTheme();
 syncLoadConfig();
 render();
 if (sync.base) syncConnect(true);
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
 </script>
 </body>
 </html>
